@@ -312,6 +312,18 @@ void keyboard_post_init_user(void) {
 #endif
 }
 
+#if defined(POINTING_DEVICE_ENABLE) && defined(SPLIT_POINTING_ENABLE) && defined(POINTING_DEVICE_COMBINED)
+report_mouse_t pointing_device_task_combined_user(report_mouse_t left_report, report_mouse_t right_report) {
+    report_mouse_t combined = pointing_device_combine_reports(left_report, right_report);
+#ifdef OLED_ENABLE
+    if (combined.x != 0 || combined.y != 0 || combined.h != 0 || combined.v != 0 || combined.buttons != 0) {
+        oled_timer_reset();
+    }
+#endif
+    return combined;
+}
+#endif
+
 void housekeeping_task_user(void) {
 #ifdef OLED_ENABLE
     if (is_keyboard_master()) {

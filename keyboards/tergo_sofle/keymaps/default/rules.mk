@@ -17,6 +17,10 @@ EXTRAKEY_ENABLE = yes
 CONSOLE_ENABLE = no
 NKRO_ENABLE = yes
 
+# Touchpad Azoteq TPS43 (IQS572 via I2C nos pinos do slot OLED)
+POINTING_DEVICE_ENABLE = yes
+POINTING_DEVICE_DRIVER = azoteq_iqs5xx
+
 LTO_ENABLE = no # Can be changed to "yes" if having problems with no remaining space in controller
 
 ENCODER_ENABLE = yes

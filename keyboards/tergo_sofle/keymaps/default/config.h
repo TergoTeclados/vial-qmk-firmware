@@ -175,4 +175,42 @@ for more options. */
 #elif defined(OLED_ENABLE)
     #define SPLIT_TRANSACTION_IDS_USER SYNC_OLED_STATE
 #endif
+
+// Prototipo de touchpad Azoteq TPS43 (chip IQS572) via I2C no slot OLED (D1=SDA/GP2, D0=SCL/GP3).
+// Usa POINTING_DEVICE_COMBINED para funcionar automaticamente com o TPS43 na metade direita,
+// na metade esquerda ou ate testando uma unica metade plugada direto no USB.
+// Na metade sem TPS43 (ex.: lado esquerdo com OLED), o init falha em 0x74 uma vez no boot
+// e nao faz mais trafego I2C em execucao.
+#ifdef POINTING_DEVICE_ENABLE
+    #define SPLIT_POINTING_ENABLE
+    #define POINTING_DEVICE_COMBINED
+    #define POINTING_DEVICE_TASK_THROTTLE_MS 10
+
+    #define AZOTEQ_IQS5XX_TPS43
+    #define AZOTEQ_IQS5XX_REPORT_RATE 10
+
+    // Rotacao padrao para montagem vertical (43 mm altura x 40 mm largura).
+    // Atalho de calibracao na bancada: se os eixos ficarem trocados entre si, alternar entre
+    // ROTATION_90 e ROTATION_270; se alinhados porem invertidos, somar 180 (ou remover o define).
+    #define AZOTEQ_IQS5XX_ROTATION_270
+
+    // Gestos nativos no chip IQS572 (clique 1 dedo, clique direito 2 dedos, scroll 2 dedos e arrastar).
+    #define AZOTEQ_IQS5XX_TAP_ENABLE true
+    #define AZOTEQ_IQS5XX_TWO_FINGER_TAP_ENABLE true
+    #define AZOTEQ_IQS5XX_SCROLL_ENABLE true
+    #define AZOTEQ_IQS5XX_PRESS_AND_HOLD_ENABLE true
+    #define AZOTEQ_IQS5XX_SWIPE_X_ENABLE false
+    #define AZOTEQ_IQS5XX_SWIPE_Y_ENABLE false
+    #define AZOTEQ_IQS5XX_ZOOM_ENABLE false
+
+    // Parametros afinados para boa resposta de tap e drag (referencia Ergohaven Phenom / TPS43).
+    #define AZOTEQ_IQS5XX_TAP_TIME 175
+    #define AZOTEQ_IQS5XX_TAP_DISTANCE 50
+    #define AZOTEQ_IQS5XX_HOLD_TIME 200
+
+    // Opcional para testes futuros: ativa automaticamente a camada _MOUSE ao mover o trackpad.
+    // #define POINTING_DEVICE_AUTO_MOUSE_ENABLE
+    // #define AUTO_MOUSE_DEFAULT_LAYER 7
+    // #define AUTO_MOUSE_TIME 650
+#endif
 #endif
