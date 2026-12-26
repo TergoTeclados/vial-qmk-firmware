@@ -177,22 +177,38 @@ for more options. */
 #endif
 
 // Prototipo de touchpad Azoteq TPS43 (chip IQS572) via I2C no slot OLED (D1=SDA/GP2, D0=SCL/GP3).
-// Usa POINTING_DEVICE_COMBINED para funcionar automaticamente com o TPS43 na metade direita,
-// na metade esquerda ou ate testando uma unica metade plugada direto no USB.
-// Na metade sem TPS43 (ex.: lado esquerdo com OLED), o init falha em 0x74 uma vez no boot
-// e nao faz mais trafego I2C em execucao.
+// Controlado via flags de build em rules.mk / compile_tergo.sh:
+//   TOUCHPAD_SIDE=none|combined|right|left   (padrao nesta branch: combined)
+//   TOUCHPAD_ROTATION=0|90|180|270           (padrao: 270)
 #ifdef POINTING_DEVICE_ENABLE
     #define SPLIT_POINTING_ENABLE
-    #define POINTING_DEVICE_COMBINED
+    #if defined(TERGO_TOUCHPAD_RIGHT)
+        #define POINTING_DEVICE_RIGHT
+    #elif defined(TERGO_TOUCHPAD_LEFT)
+        #define POINTING_DEVICE_LEFT
+    #else
+        #define POINTING_DEVICE_COMBINED
+    #endif
     #define POINTING_DEVICE_TASK_THROTTLE_MS 10
 
     #define AZOTEQ_IQS5XX_TPS43
     #define AZOTEQ_IQS5XX_REPORT_RATE 10
 
-    // Rotacao padrao para montagem vertical (43 mm altura x 40 mm largura).
+    // Rotacao configuravel por flag (padrao 270 para montagem vertical 43x40 mm).
     // Atalho de calibracao na bancada: se os eixos ficarem trocados entre si, alternar entre
-    // ROTATION_90 e ROTATION_270; se alinhados porem invertidos, somar 180 (ou remover o define).
-    #define AZOTEQ_IQS5XX_ROTATION_270
+    // 90 e 270; se alinhados porem invertidos, somar 180 (ex.: 270 <-> 90, 0 <-> 180).
+    #ifndef TERGO_TOUCHPAD_ROTATION
+        #define TERGO_TOUCHPAD_ROTATION 270
+    #endif
+    #if TERGO_TOUCHPAD_ROTATION == 90
+        #define AZOTEQ_IQS5XX_ROTATION_90
+    #elif TERGO_TOUCHPAD_ROTATION == 180
+        #define AZOTEQ_IQS5XX_ROTATION_180
+    #elif TERGO_TOUCHPAD_ROTATION == 270
+        #define AZOTEQ_IQS5XX_ROTATION_270
+    #elif TERGO_TOUCHPAD_ROTATION != 0
+        #error "TERGO_TOUCHPAD_ROTATION invalido: use 0, 90, 180 ou 270"
+    #endif
 
     // Gestos nativos no chip IQS572 (clique 1 dedo, clique direito 2 dedos, scroll 2 dedos e arrastar).
     #define AZOTEQ_IQS5XX_TAP_ENABLE true

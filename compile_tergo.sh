@@ -6,6 +6,9 @@
 compile_internacional=false
 compile_abnt2=false
 version="Custom"
+touchpad_side=""
+touchpad_rotation=""
+skip_git=false
 
 # Parse dos argumentos
 while [[ $# -gt 0 ]]; do
@@ -22,14 +25,29 @@ while [[ $# -gt 0 ]]; do
             version="$2"
             shift 2
             ;;
+        --touchpad|-t)
+            touchpad_side="$2"
+            shift 2
+            ;;
+        --rotation|-r)
+            touchpad_rotation="$2"
+            shift 2
+            ;;
+        --skip-git)
+            skip_git=true
+            shift
+            ;;
         --help|-h)
             echo "Uso: $0 [OPÇÕES] [VERSÃO]"
             echo ""
             echo "OPÇÕES:"
-            echo "  -i, --internacional    Compila apenas o firmware internacional"
-            echo "  -a, --abnt2            Compila apenas o firmware ABNT2"
-            echo "  -v, --version VERSÃO   Especifica a versão do firmware"
-            echo "  -h, --help             Mostra esta mensagem de ajuda"
+            echo "  -i, --internacional      Compila apenas o firmware internacional"
+            echo "  -a, --abnt2              Compila apenas o firmware ABNT2"
+            echo "  -v, --version VERSÃO     Especifica a versão do firmware"
+            echo "  -t, --touchpad LADO      Configura TOUCHPAD_SIDE (none|combined|right|left)"
+            echo "  -r, --rotation GRAUS     Configura TOUCHPAD_ROTATION (0|90|180|270)"
+            echo "  --skip-git               Passa SKIP_GIT=yes (mais rápido no Windows/MSYS2)"
+            echo "  -h, --help               Mostra esta mensagem de ajuda"
             echo ""
             echo "Se nenhuma opção for especificada, compila ambos os firmwares."
             echo "A versão também pode ser passada como primeiro argumento posicional."
@@ -51,13 +69,31 @@ if [ "$compile_internacional" = false ] && [ "$compile_abnt2" = false ]; then
     compile_abnt2=true
 fi
 
+# Monta flags extras do QMK e sufixo de nome quando touchpad/rotação forem passados
+qmk_extra_args=()
+file_suffix=""
+
+if [ -n "$touchpad_side" ]; then
+    qmk_extra_args+=(-e "TOUCHPAD_SIDE=${touchpad_side}")
+    file_suffix="${file_suffix}_tp-${touchpad_side}"
+fi
+
+if [ -n "$touchpad_rotation" ]; then
+    qmk_extra_args+=(-e "TOUCHPAD_ROTATION=${touchpad_rotation}")
+    file_suffix="${file_suffix}_rot${touchpad_rotation}"
+fi
+
+if [ "$skip_git" = true ]; then
+    qmk_extra_args+=(-e "SKIP_GIT=yes")
+fi
+
 # Verifica se a pasta .build_tergo existe, caso contrário a cria
 mkdir -p .build_tergo
 
 # Caminhos absolutos dos arquivos que serão compilados
 origem="$(pwd)/.build/tergo_sofle_rev1_default_rp2040_ce.uf2"
-destino_inter="$(pwd)/.build_tergo/firmware_tergo_sofle_v${version}_internacional.uf2"
-destino_abnt2="$(pwd)/.build_tergo/firmware_tergo_sofle_v${version}_abnt2.uf2"
+destino_inter="$(pwd)/.build_tergo/firmware_tergo_sofle_v${version}${file_suffix}_internacional.uf2"
+destino_abnt2="$(pwd)/.build_tergo/firmware_tergo_sofle_v${version}${file_suffix}_abnt2.uf2"
 
 # Função para verificar se o arquivo foi criado
 aguardar_arquivo() {
@@ -80,7 +116,7 @@ aguardar_arquivo() {
 # Função para compilar firmware internacional
 compilar_internacional() {
     echo "Compilando firmware internacional..."
-    qmk compile -kb tergo_sofle/rev1 -km default -j 0 || {
+    qmk compile -kb tergo_sofle/rev1 -km default -j 0 "${qmk_extra_args[@]}" || {
         echo "Erro: Falha na compilação do firmware internacional!"
         exit 1
     }
@@ -96,7 +132,7 @@ compilar_internacional() {
 # Função para compilar firmware ABNT2
 compilar_abnt2() {
     echo "Compilando firmware ABNT2..."
-    qmk compile -kb tergo_sofle/rev1 -km default -j 0 -e USE_LAYOUT_ABNT2=yes || {
+    qmk compile -kb tergo_sofle/rev1 -km default -j 0 -e USE_LAYOUT_ABNT2=yes "${qmk_extra_args[@]}" || {
         echo "Erro: Falha na compilação do firmware ABNT2!"
         exit 1
     }

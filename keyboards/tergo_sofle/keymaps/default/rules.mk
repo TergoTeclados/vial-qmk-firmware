@@ -18,8 +18,25 @@ CONSOLE_ENABLE = no
 NKRO_ENABLE = yes
 
 # Touchpad Azoteq TPS43 (IQS572 via I2C nos pinos do slot OLED)
-POINTING_DEVICE_ENABLE = yes
-POINTING_DEVICE_DRIVER = azoteq_iqs5xx
+# Opcoes de TOUCHPAD_SIDE: none | combined | right | left
+# Opcoes de TOUCHPAD_ROTATION: 0 | 90 | 180 | 270
+TOUCHPAD_SIDE ?= combined
+TOUCHPAD_ROTATION ?= 270
+
+ifneq ($(strip $(TOUCHPAD_SIDE)),none)
+    POINTING_DEVICE_ENABLE = yes
+    POINTING_DEVICE_DRIVER = azoteq_iqs5xx
+    ifeq ($(strip $(TOUCHPAD_SIDE)),right)
+        OPT_DEFS += -DTERGO_TOUCHPAD_RIGHT
+    else ifeq ($(strip $(TOUCHPAD_SIDE)),left)
+        OPT_DEFS += -DTERGO_TOUCHPAD_LEFT
+    else ifeq ($(strip $(TOUCHPAD_SIDE)),combined)
+        OPT_DEFS += -DTERGO_TOUCHPAD_COMBINED
+    else
+        $(error TOUCHPAD_SIDE invalido: "$(TOUCHPAD_SIDE)". Use none, combined, right ou left)
+    endif
+    OPT_DEFS += -DTERGO_TOUCHPAD_ROTATION=$(strip $(TOUCHPAD_ROTATION))
+endif
 
 LTO_ENABLE = no # Can be changed to "yes" if having problems with no remaining space in controller
 
