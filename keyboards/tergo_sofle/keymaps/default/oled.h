@@ -18,7 +18,7 @@
 
 #include <stdbool.h>
 
-void render_logo(void);
+void render_logo(bool show_layer_overlay);
 void oled_post_init_user(void);
 void oled_sync_task(void);
 void oled_sync_force(void);

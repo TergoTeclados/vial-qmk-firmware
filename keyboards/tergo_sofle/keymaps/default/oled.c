@@ -31,10 +31,14 @@ const uint16_t TIME_BETWEEN_FRAMES_ANIMATION = OLED_UPDATE_INTERVAL; // Deve ser
 const uint16_t TIME_BETWEEN_LOOPING_ANIMATION = 7000;
 
 uint8_t frame_count = 1;
+uint8_t current_logo_frame = 0;
 uint16_t time_between_frames = 0;
 uint16_t key_timer;
 bool timer_initialized = false;
 bool refresh_logo_right_away = false;
+uint8_t last_logo_layer = 0xFF;
+bool last_logo_number_mode = false;
+bool last_logo_show_layer = false;
 
 extern bool is_oled_enabled;
 extern bool print_layer_number_instead_of_text;
@@ -146,36 +150,136 @@ oled_rotation_t oled_init_user(oled_rotation_t rotation) {
     return OLED_ROTATION_270;
 }
 
-void render_logo(void) {
-    //ToDo Tergo: adicionar animacao de cometa
+static char buffer[9];
+
+static bool is_base_layer(uint8_t layer) {
+    return (layer == _BASIC || layer == _ADEPT || layer == _CUSTOM);
+}
+
+static void print_layer_number(uint8_t layer, bool with_newline) {
+    snprintf(buffer, sizeof(buffer), with_newline ? "Lyr%2d\n" : "Lyr%2d", layer);
+    oled_write(buffer, false);
+}
+
+static void write_layer_label(uint8_t layer, bool with_newline) {
+    if (print_layer_number_instead_of_text) {
+        print_layer_number(layer, with_newline);
+        return;
+    }
+
+    const char *label = NULL;
+    switch (layer) {
+        case _BASIC:
+        case _ADEPT:
+        case _CUSTOM:
+            label = PSTR("Base ");
+            break;
+        case _SYMB_AND_NAV:
+            label = PSTR("SymNv");
+            break;
+        case _ADJUST:
+            label = PSTR("Confg");
+            break;
+        case _MEDIA:
+            label = PSTR("Media");
+            break;
+        case _NUMPAD:
+            label = PSTR("NumPd");
+            break;
+        case _MOUSE:
+            label = PSTR("Mouse");
+            break;
+        default:
+            print_layer_number(layer, with_newline);
+            return;
+    }
+
+    if (with_newline) {
+        oled_write_ln_P(label, false);
+    } else {
+        oled_write_P(label, false);
+    }
+}
+
+static void render_logo_layer_footer(uint8_t frame_idx, bool show_layer_overlay) {
+    uint8_t active_layer = get_highest_layer(layer_state);
+    bool    show_custom  = show_layer_overlay && !is_base_layer(active_layer);
+
+    if (!show_custom) {
+        // Restaura os pixels originais da palavra "Tergo" no frame atual:
+        // barra superior do 'T' na linha 14 (Y = 119, colunas 2..6) e toda a linha 15 (bytes 480..511).
+        for (uint16_t i = 450; i <= 454; i++) {
+            oled_write_raw_byte(pgm_read_byte(&moon_tergo[frame_idx][i]), i);
+        }
+        for (uint16_t i = 480; i < 512; i++) {
+            oled_write_raw_byte(pgm_read_byte(&moon_tergo[frame_idx][i]), i);
+        }
+        return;
+    }
+
+    // Apaga apenas a barra superior do 'T' (Y = 119, colunas 2..6), preservando estrelas e meteoro.
+    for (uint8_t x = 2; x <= 6; x++) {
+        oled_write_pixel(x, 119, false);
+    }
+
+    // Limpa a linha 15 (bytes 480..511) e escreve o nome ou numero da camada ativa.
+    for (uint16_t i = 480; i < 512; i++) {
+        oled_write_raw_byte(0x00, i);
+    }
+    oled_set_cursor(0, 15);
+    write_layer_label(active_layer, false);
+}
+
+void render_logo(bool show_layer_overlay) {
+    bool frame_drawn = false;
 
     #ifndef TERGO_ENABLE_ANIMATION
 
-    oled_write_raw_P(moon_tergo[0], sizeof(moon_tergo[0]));
+    if (refresh_logo_right_away) {
+        refresh_logo_right_away = false;
+        oled_set_cursor(0, 0);
+        oled_write_raw_P(moon_tergo[0], sizeof(moon_tergo[0]));
+        current_logo_frame = 0;
+        frame_drawn        = true;
+    }
 
     #else
 
     if (!timer_initialized) {
-        key_timer = timer_read();
+        key_timer         = timer_read();
         timer_initialized = true;
     }
 
     if (frame_count == 0) {
         time_between_frames = TIME_BETWEEN_LOOPING_ANIMATION;
-    }
-    else {
+    } else {
         time_between_frames = TIME_BETWEEN_FRAMES_ANIMATION;
     }
 
     if ((timer_elapsed(key_timer) > time_between_frames) || (refresh_logo_right_away == true)) {
         refresh_logo_right_away = false;
+        oled_set_cursor(0, 0);
         oled_write_raw_P(moon_tergo[frame_count], sizeof(moon_tergo[frame_count]));
 
-        frame_count = (frame_count + 1) % TERGO_ANIMATION_NUM_OF_FRAMES;
-        key_timer = timer_read();
+        current_logo_frame = frame_count;
+        frame_count        = (frame_count + 1) % TERGO_ANIMATION_NUM_OF_FRAMES;
+        key_timer          = timer_read();
+        frame_drawn        = true;
     }
 
     #endif
+
+    uint8_t active_layer    = get_highest_layer(layer_state);
+    bool    overlay_changed = (active_layer != last_logo_layer) ||
+                              (print_layer_number_instead_of_text != last_logo_number_mode) ||
+                              (show_layer_overlay != last_logo_show_layer);
+
+    if (frame_drawn || overlay_changed) {
+        render_logo_layer_footer(current_logo_frame, show_layer_overlay);
+        last_logo_layer       = active_layer;
+        last_logo_number_mode = print_layer_number_instead_of_text;
+        last_logo_show_layer  = show_layer_overlay;
+    }
 }
 
 #define PERCENTAGE_STR_SIZE 5
@@ -252,14 +356,6 @@ void render_adjust(uint8_t col, uint8_t line) {
 }
 
 
-char buffer[9];
-
-static void print_layer_number(uint8_t layer) {
-    snprintf(buffer, sizeof(buffer), "Lyr%2d\n", layer);
-    oled_write(buffer, false);
-}
-
-
 static void print_status_narrow(void) {
     // Print current mode
     oled_write_ln_P(PSTR("Tergo"), false);
@@ -267,10 +363,9 @@ static void print_status_narrow(void) {
 
     oled_write_ln_P(PSTR("MODE "), false);
 
-    if(print_layer_number_instead_of_text == true) {
-        print_layer_number(get_highest_layer(default_layer_state));
-    }
-    else {
+    if (print_layer_number_instead_of_text == true) {
+        print_layer_number(get_highest_layer(default_layer_state), true);
+    } else {
         switch (get_highest_layer(default_layer_state)) {
             case _BASIC:
                 oled_write_ln_P(PSTR("Basic"), false);
@@ -287,41 +382,7 @@ static void print_status_narrow(void) {
 
     // Print current layer
     oled_write_ln_P(PSTR("LAYER"), false);
-
-    if(print_layer_number_instead_of_text == true) {
-        print_layer_number(get_highest_layer(layer_state));
-    }
-    else {
-        switch (get_highest_layer(layer_state)) {
-            case _BASIC:
-                oled_write_ln_P(PSTR("Base "), false);
-                break;
-            case _ADEPT:
-                oled_write_ln_P(PSTR("Base "), false);
-                break;
-            case _CUSTOM:
-                oled_write_ln_P(PSTR("Base "), false);
-                break;
-            case _SYMB_AND_NAV:
-                oled_write_ln_P(PSTR("SymNv"), false);
-                break;
-            case _ADJUST:
-                oled_write_ln_P(PSTR("Confg"), false);
-                break;
-            case _MEDIA:
-                oled_write_ln_P(PSTR("Media"), false);
-                break;
-            case _NUMPAD:
-                oled_write_ln_P(PSTR("NumPd"), false);
-                break;
-            case _MOUSE:
-                oled_write_ln_P(PSTR("Mouse"), false);
-                break;
-            default:
-                print_layer_number(get_highest_layer(layer_state));
-                break;
-        }
-    }
+    write_layer_label(get_highest_layer(layer_state), true);
 
     oled_write_ln_P(PSTR(""), false);
     led_t led_usb_state = host_keyboard_led_state();
@@ -384,6 +445,7 @@ bool oled_task_user(void) {
         oled_clear();
         if (screen == OLED_SCREEN_LOGO) {
             refresh_logo_right_away = true;
+            last_logo_layer         = 0xFF;
         }
         last_screen = screen;
     }
@@ -395,9 +457,11 @@ bool oled_task_user(void) {
         case OLED_SCREEN_ADJUST:
             render_adjust(0, 0);
             break;
-        case OLED_SCREEN_LOGO:
-            render_logo();
+        case OLED_SCREEN_LOGO: {
+            bool show_layer_overlay = oled_prefer_logo && (!has_dual_oled || is_keyboard_master());
+            render_logo(show_layer_overlay);
             break;
+        }
         default:
             break;
     }
