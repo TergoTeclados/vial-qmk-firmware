@@ -19,6 +19,9 @@
 #include "oled.h"
 #include "art/moon_tergo.h"
 #include "layers.h"
+#include "split_util.h"
+#include "transactions.h"
+#include <string.h>
 
 #define TERGO_ENABLE_ANIMATION
 
@@ -36,16 +39,107 @@ bool refresh_logo_right_away = false;
 extern bool is_oled_enabled;
 extern bool print_layer_number_instead_of_text;
 
+#define OLED_SYNC_INTERVAL_MS 250
+
+typedef struct {
+    uint8_t oled_enabled;
+    uint8_t master_has_oled;
+    uint8_t print_layer_number;
+    uint8_t caps_word_on;
+} oled_sync_m2s_t;
+
+typedef struct {
+    uint8_t slave_has_oled;
+} oled_sync_s2m_t;
+
+typedef enum {
+    OLED_SCREEN_NONE = 0,
+    OLED_SCREEN_STATUS,
+    OLED_SCREEN_ADJUST,
+    OLED_SCREEN_LOGO,
+} oled_screen_t;
+
+static bool          local_has_oled       = false;
+static bool          peer_has_oled        = false;
+static bool          synced_oled_enabled  = true;
+static bool          synced_caps_word_on  = false;
+static bool          oled_sync_dirty      = true;
+static oled_screen_t last_screen          = OLED_SCREEN_NONE;
+
+static void oled_sync_slave_handler(uint8_t in_buflen, const void *in_data, uint8_t out_buflen, void *out_data) {
+    if (in_buflen >= sizeof(oled_sync_m2s_t) && in_data != NULL) {
+        const oled_sync_m2s_t *m2s = (const oled_sync_m2s_t *)in_data;
+        synced_oled_enabled                = m2s->oled_enabled != 0;
+        peer_has_oled                      = m2s->master_has_oled != 0;
+        print_layer_number_instead_of_text = m2s->print_layer_number != 0;
+        synced_caps_word_on                = m2s->caps_word_on != 0;
+    }
+
+    if (out_buflen >= sizeof(oled_sync_s2m_t) && out_data != NULL) {
+        oled_sync_s2m_t *s2m = (oled_sync_s2m_t *)out_data;
+        s2m->slave_has_oled  = local_has_oled ? 1 : 0;
+    }
+}
+
+void oled_post_init_user(void) {
+    // Em keyboard_init(), oled_init() ja executou antes de keyboard_post_init_user().
+    // Se nao houver OLED fisico no endereco I2C 0x3C desta metade, is_oled_on() e false.
+    local_has_oled = is_oled_on();
+    transaction_register_rpc(SYNC_OLED_STATE, oled_sync_slave_handler);
+}
+
+void oled_sync_force(void) {
+    oled_sync_dirty = true;
+}
+
+void oled_sync_task(void) {
+    if (!is_keyboard_master()) {
+        return;
+    }
+
+    if (!is_transport_connected()) {
+        peer_has_oled   = false;
+        oled_sync_dirty = true;
+        return;
+    }
+
+    static oled_sync_m2s_t last_sent = {0xFF, 0xFF, 0xFF, 0xFF};
+    static uint32_t        last_sync = 0;
+
+    oled_sync_m2s_t m2s = {
+        .oled_enabled       = is_oled_enabled ? 1 : 0,
+        .master_has_oled    = local_has_oled ? 1 : 0,
+        .print_layer_number = print_layer_number_instead_of_text ? 1 : 0,
+#ifdef CAPS_WORD_ENABLE
+        .caps_word_on       = is_caps_word_on() ? 1 : 0,
+#else
+        .caps_word_on       = 0,
+#endif
+    };
+
+    bool changed = (memcmp(&m2s, &last_sent, sizeof(m2s)) != 0);
+    if (!changed && !oled_sync_dirty && timer_elapsed32(last_sync) < OLED_SYNC_INTERVAL_MS) {
+        return;
+    }
+
+    oled_sync_s2m_t s2m = {0};
+    if (transaction_rpc_exec(SYNC_OLED_STATE, sizeof(m2s), &m2s, sizeof(s2m), &s2m)) {
+        peer_has_oled   = s2m.slave_has_oled != 0;
+        last_sent       = m2s;
+        oled_sync_dirty = false;
+    } else {
+        peer_has_oled = false;
+    }
+    last_sync = timer_read32();
+}
+
 void suspend_power_down_user(void) {
     oled_off();
 }
 
 oled_rotation_t oled_init_user(oled_rotation_t rotation) {
-    if (is_keyboard_master() || (get_highest_layer(layer_state) == _ADJUST) ) {
-        return OLED_ROTATION_270;
-    }
+    (void)rotation;
     return OLED_ROTATION_270;
-    return rotation;
 }
 
 void render_logo(void) {
@@ -235,39 +329,69 @@ static void print_status_narrow(void) {
         case _MOUSE:
             oled_write_P(PSTR("ScrLk"), led_usb_state.scroll_lock);
             break;
-        default:
-            oled_write_P(PSTR("CpsLk"), led_usb_state.caps_lock || is_caps_word_on());
+        default: {
+#ifdef CAPS_WORD_ENABLE
+            bool caps_word_active = is_keyboard_master() ? is_caps_word_on() : synced_caps_word_on;
+#else
+            bool caps_word_active = false;
+#endif
+            oled_write_P(PSTR("CpsLk"), led_usb_state.caps_lock || caps_word_active);
             break;
+        }
     }
 }
 
 bool oled_task_user(void) {
-
-    if (is_keyboard_master()) {
-        // master side forces OLEDs off if variable is false
-        if (!is_oled_enabled) {
-            oled_off();
-            return false; // do nothing else
-        }
-        oled_on();
-    }
-    if(!is_oled_on()) {
+    bool should_be_on = is_keyboard_master() ? is_oled_enabled : synced_oled_enabled;
+    if (!should_be_on) {
+        oled_off();
+        last_screen = OLED_SCREEN_NONE;
         return false;
     }
 
-    if (is_keyboard_master()) {
-        print_status_narrow();
+    oled_on();
+    if (!is_oled_on()) {
+        return false;
     }
-    else {
-        if (get_highest_layer(layer_state) == _ADJUST) {
-            oled_clear();
-            render_adjust(0, 0);
-            refresh_logo_right_away = true;
-            return false;
-        }
 
-        render_logo();
+    bool has_dual_oled = local_has_oled && peer_has_oled;
+    bool in_adjust     = (get_highest_layer(layer_state) == _ADJUST);
+
+    oled_screen_t screen;
+    if (has_dual_oled) {
+        // Com dois OLEDs: master mostra status; slave mostra Adjust na camada Config e logo nas demais.
+        if (is_keyboard_master()) {
+            screen = OLED_SCREEN_STATUS;
+        } else {
+            screen = in_adjust ? OLED_SCREEN_ADJUST : OLED_SCREEN_LOGO;
+        }
+    } else {
+        // Com apenas um OLED (em qualquer metade): mostra status normalmente e alterna para Adjust na camada Config.
+        screen = in_adjust ? OLED_SCREEN_ADJUST : OLED_SCREEN_STATUS;
     }
+
+    if (screen != last_screen) {
+        oled_clear();
+        if (screen == OLED_SCREEN_LOGO) {
+            refresh_logo_right_away = true;
+        }
+        last_screen = screen;
+    }
+
+    switch (screen) {
+        case OLED_SCREEN_STATUS:
+            print_status_narrow();
+            break;
+        case OLED_SCREEN_ADJUST:
+            render_adjust(0, 0);
+            break;
+        case OLED_SCREEN_LOGO:
+            render_logo();
+            break;
+        default:
+            break;
+    }
+
     return false;
 }
 

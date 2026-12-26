@@ -16,4 +16,9 @@
 
 #pragma once
 
+#include <stdbool.h>
+
 void render_logo(void);
+void oled_post_init_user(void);
+void oled_sync_task(void);
+void oled_sync_force(void);

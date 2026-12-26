@@ -243,7 +243,7 @@ void eeconfig_init_user(void) {
     eeconfig_update_user(layer_rgb_pack(true));
 }
 
-void keyboard_post_init_user(void) {
+static void layer_rgb_post_init(void) {
     layer_rgb_enabled = true;
     transaction_register_rpc(SYNC_LAYER_RGB, layer_rgb_slave_handler);
 
@@ -302,10 +302,21 @@ void oled_timer_reset(void) {
 }
 #endif
 
+void keyboard_post_init_user(void) {
+#ifdef RGB_MATRIX_ENABLE
+    layer_rgb_post_init();
+#endif
+
+#ifdef OLED_ENABLE
+    oled_post_init_user();
+#endif
+}
+
 void housekeeping_task_user(void) {
 #ifdef OLED_ENABLE
     if (is_keyboard_master()) {
         is_oled_enabled = is_oled_locked ? false : !(timer_elapsed32(oled_timer) > OLED_TIMEOUT);
+        oled_sync_task();
     }
 #endif
 
@@ -334,6 +345,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     case KC_TEXT_TYPE:
       if (record->event.pressed) {
         print_layer_number_instead_of_text = !print_layer_number_instead_of_text; // Toggles
+        oled_sync_force();
       }
       return false;
 
@@ -346,6 +358,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             if (is_oled_locked) {
                 oled_off();
             }
+            oled_sync_force();
       }
       return false;
     #endif

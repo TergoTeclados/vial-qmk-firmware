@@ -42,7 +42,9 @@
 
 #define SPLIT_LAYER_STATE_ENABLE
 #define SPLIT_LED_STATE_ENABLE
-#define SPLIT_OLED_ENABLE
+// Sincronizacao de OLED via RPC proprio (SYNC_OLED_STATE) em vez de SPLIT_OLED_ENABLE.
+// O SPLIT_OLED_ENABLE nativo envia is_oled_on() do master: se o master nao tiver OLED
+// (por exemplo, usando touchpad ou sem tela), ele envia false e apaga o OLED do slave.
 #define OLED_TIMEOUT 60000 //ms
 // Era 0 originalmente. Na família SSD1315 a corrente dos segmentos é proporcional
 // ao contraste sem offset, ou seja, contraste 0 apaga o painel por completo.
@@ -95,8 +97,6 @@ for more options. */
     #define RGB_MATRIX_LED_COUNT RGBLED_NUM
     #define RGB_MATRIX_SPLIT RGBLED_SPLIT
     #define SPLIT_TRANSPORT_MIRROR
-    // Sincroniza o interruptor de cor por camada com a outra metade.
-    #define SPLIT_TRANSACTION_IDS_USER SYNC_LAYER_RGB
 
     // RGB effects
     #define ENABLE_RGB_MATRIX_SOLID_COLOR     // Static single hue, no speed support
@@ -165,5 +165,14 @@ for more options. */
     #define RGBLIGHT_SAT_STEP 17
     #define RGBLIGHT_VAL_STEP 17
     #endif
+#endif
+
+// Transacoes RPC customizadas entre as metades (RGB por camada e estado/presenca de OLED).
+#if defined(RGB_MATRIX_ENABLE) && defined(OLED_ENABLE)
+    #define SPLIT_TRANSACTION_IDS_USER SYNC_LAYER_RGB, SYNC_OLED_STATE
+#elif defined(RGB_MATRIX_ENABLE)
+    #define SPLIT_TRANSACTION_IDS_USER SYNC_LAYER_RGB
+#elif defined(OLED_ENABLE)
+    #define SPLIT_TRANSACTION_IDS_USER SYNC_OLED_STATE
 #endif
 #endif
