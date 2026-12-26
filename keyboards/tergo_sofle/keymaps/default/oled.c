@@ -38,6 +38,7 @@ bool refresh_logo_right_away = false;
 
 extern bool is_oled_enabled;
 extern bool print_layer_number_instead_of_text;
+extern bool oled_prefer_logo;
 
 #define OLED_SYNC_INTERVAL_MS 250
 
@@ -46,6 +47,7 @@ typedef struct {
     uint8_t master_has_oled;
     uint8_t print_layer_number;
     uint8_t caps_word_on;
+    uint8_t prefer_logo;
 } oled_sync_m2s_t;
 
 typedef struct {
@@ -73,6 +75,7 @@ static void oled_sync_slave_handler(uint8_t in_buflen, const void *in_data, uint
         peer_has_oled                      = m2s->master_has_oled != 0;
         print_layer_number_instead_of_text = m2s->print_layer_number != 0;
         synced_caps_word_on                = m2s->caps_word_on != 0;
+        oled_prefer_logo                   = m2s->prefer_logo != 0;
     }
 
     if (out_buflen >= sizeof(oled_sync_s2m_t) && out_data != NULL) {
@@ -103,7 +106,7 @@ void oled_sync_task(void) {
         return;
     }
 
-    static oled_sync_m2s_t last_sent = {0xFF, 0xFF, 0xFF, 0xFF};
+    static oled_sync_m2s_t last_sent = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
     static uint32_t        last_sync = 0;
 
     oled_sync_m2s_t m2s = {
@@ -115,6 +118,7 @@ void oled_sync_task(void) {
 #else
         .caps_word_on       = 0,
 #endif
+        .prefer_logo        = oled_prefer_logo ? 1 : 0,
     };
 
     bool changed = (memcmp(&m2s, &last_sent, sizeof(m2s)) != 0);
@@ -359,15 +363,21 @@ bool oled_task_user(void) {
 
     oled_screen_t screen;
     if (has_dual_oled) {
-        // Com dois OLEDs: master mostra status; slave mostra Adjust na camada Config e logo nas demais.
+        // Com dois OLEDs: master mostra status (ou animacao Tergo se preferida);
+        // slave mostra Adjust na camada Config e logo nas demais.
         if (is_keyboard_master()) {
-            screen = OLED_SCREEN_STATUS;
+            screen = oled_prefer_logo ? OLED_SCREEN_LOGO : OLED_SCREEN_STATUS;
         } else {
             screen = in_adjust ? OLED_SCREEN_ADJUST : OLED_SCREEN_LOGO;
         }
     } else {
-        // Com apenas um OLED (em qualquer metade): mostra status normalmente e alterna para Adjust na camada Config.
-        screen = in_adjust ? OLED_SCREEN_ADJUST : OLED_SCREEN_STATUS;
+        // Com apenas um OLED (em qualquer metade): mostra Adjust na camada Config
+        // e alterna entre status e a animacao da Tergo nas demais camadas.
+        if (in_adjust) {
+            screen = OLED_SCREEN_ADJUST;
+        } else {
+            screen = oled_prefer_logo ? OLED_SCREEN_LOGO : OLED_SCREEN_STATUS;
+        }
     }
 
     if (screen != last_screen) {

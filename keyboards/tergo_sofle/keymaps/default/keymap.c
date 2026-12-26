@@ -34,7 +34,8 @@ enum custom_keycodes {
     KC_TG_OLED = CUSTOM_KC_START_VALUE,
     KC_TEXT_TYPE,
     KC_TG_CAPS_WORD,
-    KC_TG_LAYER_RGB
+    KC_TG_LAYER_RGB,
+    KC_TG_OLED_ANIM
 };
 
 #ifdef ENCODER_MAP_ENABLE
@@ -140,7 +141,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 
 [_ADJUST] = LAYOUT(
   _______, _______ , _______ , _______ , _______ , _______,                           _______,  _______  , _______,  _______ ,  _______ , _______,
-  RGB_SPI,  RGB_VAI,  RGB_SAI,   RGB_HUI,  RGB_MOD, RGB_TOG,                        KC_TG_LAYER_RGB, XXXXXXX,   XXXXXXX, XXXXXXX, XXXXXXX, _______,
+  RGB_SPI,  RGB_VAI,  RGB_SAI,   RGB_HUI,  RGB_MOD, RGB_TOG,                        KC_TG_LAYER_RGB, KC_TG_OLED_ANIM,   XXXXXXX, XXXXXXX, XXXXXXX, _______,
   RGB_SPD, RGB_VAD,  RGB_SAD,  RGB_HUD,  RGB_RMOD, KC_TG_OLED,                       XXXXXXX,  XXXXXXX, XXXXXXX, XXXXXXX,  XXXXXXX, _______,
   _______, XXXXXXX, DF(_BASIC), DF(_ADEPT), DF(_CUSTOM), KC_TEXT_TYPE,  _______,       _______,  XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX,   NK_TOGG, _______,
                          _______, _______, _______, _______, _______,       _______, _______, _______, _______, _______
@@ -171,14 +172,82 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 )
 };
 
+// Preferencias persistentes do usuario na EEPROM (compativel com o magic 0xA6 existente).
+// Bit 0: cor por camada do RGB (padrao: ligado).
+// Bit 1: animacao Tergo no OLED em vez de status (padrao: desligado).
+#define USER_CFG_MAGIC         0xA6
+#define USER_CFG_MAGIC_SHIFT   8
+#define USER_CFG_LAYER_RGB_BIT (1u << 0)
+#define USER_CFG_OLED_ANIM_BIT (1u << 1)
+
+#ifdef RGB_MATRIX_ENABLE
+static bool layer_rgb_enabled = true;
+#endif
+
+#ifdef OLED_ENABLE
+bool oled_prefer_logo = false;
+#endif
+
+static uint32_t user_config_pack(void) {
+    uint32_t raw = ((uint32_t)USER_CFG_MAGIC << USER_CFG_MAGIC_SHIFT);
+#ifdef RGB_MATRIX_ENABLE
+    if (layer_rgb_enabled) {
+        raw |= USER_CFG_LAYER_RGB_BIT;
+    }
+#endif
+#ifdef OLED_ENABLE
+    if (oled_prefer_logo) {
+        raw |= USER_CFG_OLED_ANIM_BIT;
+    }
+#endif
+    return raw;
+}
+
+static void user_config_save(void) {
+    eeconfig_update_user(user_config_pack());
+}
+
+static void user_config_load(void) {
+#ifdef RGB_MATRIX_ENABLE
+    layer_rgb_enabled = true;
+#endif
+#ifdef OLED_ENABLE
+    oled_prefer_logo = false;
+#endif
+
+    if (!is_keyboard_master()) {
+        return;
+    }
+
+    uint32_t raw   = eeconfig_read_user();
+    uint8_t  magic = (raw >> USER_CFG_MAGIC_SHIFT) & 0xFF;
+    if (magic != USER_CFG_MAGIC) {
+        user_config_save();
+        return;
+    }
+
+#ifdef RGB_MATRIX_ENABLE
+    layer_rgb_enabled = (raw & USER_CFG_LAYER_RGB_BIT) != 0;
+#endif
+#ifdef OLED_ENABLE
+    oled_prefer_logo = (raw & USER_CFG_OLED_ANIM_BIT) != 0;
+#endif
+}
+
+void eeconfig_init_user(void) {
+#ifdef RGB_MATRIX_ENABLE
+    layer_rgb_enabled = true;
+#endif
+#ifdef OLED_ENABLE
+    oled_prefer_logo = false;
+#endif
+    user_config_save();
+}
+
 #ifdef RGB_MATRIX_ENABLE
 // Cor solida por camada temporaria, por cima do efeito escolhido no Vial.
 // Na camada base o efeito continua. O brilho segue o valor do usuario, com o teto do config.h.
-#define LAYER_RGB_MAGIC 0xA6
-#define LAYER_RGB_MAGIC_SHIFT 8
 #define LAYER_RGB_SYNC_MS 100
-
-static bool layer_rgb_enabled = true;
 
 // Matiz no circulo de 0 a 255, sempre com saturacao 255 (evita branco e o pico de corrente dos 3 canais).
 // L0-L2 sao camadas base (mostram o efeito do Vial por padrao), mas mantem cores validas caso usadas como temporarias.
@@ -202,10 +271,6 @@ static const HSV layer_rgb_palette[] = {
 };
 
 _Static_assert(ARRAY_SIZE(layer_rgb_palette) == DYNAMIC_KEYMAP_LAYER_COUNT, "A paleta RGB precisa cobrir cada camada do Vial");
-
-static uint32_t layer_rgb_pack(bool enabled) {
-    return ((uint32_t)LAYER_RGB_MAGIC << LAYER_RGB_MAGIC_SHIFT) | (enabled ? 1u : 0u);
-}
 
 static void layer_rgb_slave_handler(uint8_t in_buflen, const void *in_data, uint8_t out_buflen, void *out_data) {
     (void)out_buflen;
@@ -238,27 +303,8 @@ static void layer_rgb_task(void) {
     layer_rgb_send_state();
 }
 
-void eeconfig_init_user(void) {
-    layer_rgb_enabled = true;
-    eeconfig_update_user(layer_rgb_pack(true));
-}
-
 static void layer_rgb_post_init(void) {
-    layer_rgb_enabled = true;
     transaction_register_rpc(SYNC_LAYER_RGB, layer_rgb_slave_handler);
-
-    if (!is_keyboard_master()) {
-        return;
-    }
-
-    uint32_t raw = eeconfig_read_user();
-    uint8_t magic = (raw >> LAYER_RGB_MAGIC_SHIFT) & 0xFF;
-    if (magic != LAYER_RGB_MAGIC) {
-        eeconfig_update_user(layer_rgb_pack(true));
-        return;
-    }
-
-    layer_rgb_enabled = (raw & 1u) != 0;
 }
 
 bool rgb_matrix_indicators_user(void) {
@@ -303,6 +349,8 @@ void oled_timer_reset(void) {
 #endif
 
 void keyboard_post_init_user(void) {
+    user_config_load();
+
 #ifdef RGB_MATRIX_ENABLE
     layer_rgb_post_init();
 #endif
@@ -373,13 +421,21 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             oled_sync_force();
       }
       return false;
+
+    case KC_TG_OLED_ANIM:
+      if (record->event.pressed) {
+            oled_prefer_logo = !oled_prefer_logo;
+            user_config_save();
+            oled_sync_force();
+      }
+      return false;
     #endif
 
 #ifdef RGB_MATRIX_ENABLE
     case KC_TG_LAYER_RGB:
         if (record->event.pressed) {
             layer_rgb_enabled = !layer_rgb_enabled;
-            eeconfig_update_user(layer_rgb_pack(layer_rgb_enabled));
+            user_config_save();
             layer_rgb_send_state();
         }
         return false;

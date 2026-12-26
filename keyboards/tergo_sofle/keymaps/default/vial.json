@@ -19,6 +19,10 @@
         {"name": "Tg Layer RGB",
          "title": "Toggles underglow color by layer",
          "shortName": "LayerRGB"
+        },
+        {"name": "Tg OLED Anim",
+         "title": "Toggles Tergo animation instead of status on OLED",
+         "shortName": "OledAnim"
         }
     ],
     "matrix": { "rows": 10, "cols": 6 },
