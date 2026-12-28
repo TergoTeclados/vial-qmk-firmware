@@ -127,6 +127,10 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+          ERR_LINES="$(grep -iE 'error:|fatal|No such file|Stop\.|failed|cannot find|Traceback|ModuleNotFoundError|undefined reference' /tmp/build.log 2>/dev/null | tail -n 10 || tail -n 10 /tmp/build.log 2>/dev/null)"
+          ERR_ONE_LINE="$(printf '%s' "$ERR_LINES" | tr '\r\n' ' ' | cut -c1-900)"
+          echo "::error title=Falha na compilacao::${ERR_ONE_LINE}"
+
       - name: Resumo dos firmwares gerados
         shell: bash
         run: |
