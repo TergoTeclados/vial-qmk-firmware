@@ -49,9 +49,10 @@ jobs:
       - name: Baixar apenas submodulos necessarios (RP2040 / ChibiOS)
         run: |
           git config --global --add safe.directory '*'
-          git submodule update --init --depth 1 \
+          git submodule update --init --depth 1 --jobs 4 \
             lib/chibios \
             lib/chibios-contrib \
+            lib/lufa \
             lib/pico-sdk \
             lib/printf
 
