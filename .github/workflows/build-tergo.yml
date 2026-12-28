@@ -87,20 +87,45 @@ jobs:
       - name: Compilar firmware (.uf2)
         shell: bash
         run: |
-          ARGS=(-v "${{ steps.meta.outputs.version }}")
-          case "${{ steps.meta.outputs.layout }}" in
-            internacional)
-              ARGS+=(-i)
-              ;;
-            abnt2)
-              ARGS+=(-a)
-              ;;
-          esac
+          set -euo pipefail
+          mkdir -p .build_tergo
 
-          # Garante execucao mesmo se o arquivo vier com CRLF
-          tr -d '\r' < compile_tergo.sh > /tmp/compile_tergo.sh
-          chmod +x /tmp/compile_tergo.sh
-          bash /tmp/compile_tergo.sh "${ARGS[@]}"
+          VERSION="${{ steps.meta.outputs.version }}"
+          LAYOUT="${{ steps.meta.outputs.layout }}"
+          JOBS="$(nproc)"
+          ORIGEM=".build/tergo_sofle_rev1_default_rp2040_ce.uf2"
+
+          build_variant() {
+            local label="$1"
+            local suffix="$2"
+            shift 2
+
+            echo "=== Compilando firmware ${label} (jobs=${JOBS}) ===" | tee -a /tmp/build.log
+            qmk compile -kb tergo_sofle/rev1 -km default -j "${JOBS}" "$@" 2>&1 | tee -a /tmp/build.log
+            cp -f "${ORIGEM}" ".build_tergo/firmware_tergo_sofle_v${VERSION}_${suffix}.uf2"
+          }
+
+          : > /tmp/build.log
+
+          if [ "$LAYOUT" = "both" ] || [ "$LAYOUT" = "internacional" ]; then
+            build_variant "Internacional (ANSI)" "internacional"
+          fi
+
+          if [ "$LAYOUT" = "both" ] || [ "$LAYOUT" = "abnt2" ]; then
+            build_variant "ABNT2" "abnt2" -e USE_LAYOUT_ABNT2=yes
+          fi
+
+      - name: Registrar log de erro no resumo
+        if: failure()
+        shell: bash
+        run: |
+          {
+            echo "### Erro na compilacao"
+            echo ""
+            echo '```text'
+            tail -n 100 /tmp/build.log 2>/dev/null || echo "Log de build nao disponivel."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Resumo dos firmwares gerados
         shell: bash
