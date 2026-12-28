@@ -6,3 +6,7 @@ CONVERT_TO=rp2040_ce
 ifeq ($(strip $(USE_LAYOUT_ABNT2)),yes)
     OPT_DEFS += -DUSE_LAYOUT_ABNT2
 endif
+
+ifneq ($(strip $(TERGO_FW_VERSION)),)
+    OPT_DEFS += -DTERGO_FW_VERSION=$(strip $(TERGO_FW_VERSION))
+endif

@@ -22,6 +22,17 @@
 
 #define TERGO_ENABLE_ANIMATION
 
+#ifndef TERGO_FW_VERSION
+#    define TERGO_FW_VERSION_STR "v-dev"
+#else
+#    define TERGO_STR_HELPER(x) #x
+#    define TERGO_STR(x) TERGO_STR_HELPER(x)
+#    define TERGO_FW_VERSION_STR TERGO_STR(TERGO_FW_VERSION)
+#endif
+
+// Tela OLED vertical (32px de largura) comporta ate 5 caracteres por linha (5 + '\0' = 6 bytes)
+_Static_assert(sizeof(TERGO_FW_VERSION_STR) <= 6, "TERGO_FW_VERSION deve ter no maximo 5 caracteres para caber na linha do OLED");
+
 #ifdef OLED_ENABLE
 
 const uint16_t TIME_BETWEEN_FRAMES_ANIMATION = OLED_UPDATE_INTERVAL; // Deve ser 50ms para teclados split por default
@@ -96,7 +107,7 @@ void print_percentage_str(uint8_t value, uint8_t max_value) {
 void render_adjust(uint8_t col, uint8_t line) {
     oled_set_cursor(col, line);
 
-    oled_write_ln_P(PSTR("v1.09"), false);
+    oled_write_ln_P(PSTR(TERGO_FW_VERSION_STR), false);
 
     line += 2;
     oled_set_cursor(col, line);

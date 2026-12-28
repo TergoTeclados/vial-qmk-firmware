@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Versao para o nome do arquivo .uf2 (opcional, ex: 2.1.0)'
+        description: 'Versao opcional (ex: 1.10 -> arquivo v110, OLED v1.10)'
         required: false
         default: ''
         type: string
@@ -35,7 +35,9 @@ jobs:
     container: ghcr.io/qmk/qmk_cli@sha256:16c4916e95b99bf88d27b15aec8db409ee17265d1710287fde248c6666508966
 
     outputs:
-      version: ${{ steps.meta.outputs.version }}
+      file_version: ${{ steps.meta.outputs.file_version }}
+      oled_version: ${{ steps.meta.outputs.oled_version }}
+      display_version: ${{ steps.meta.outputs.display_version }}
       artifact_name: ${{ steps.meta.outputs.artifact_name }}
 
     steps:
@@ -56,34 +58,57 @@ jobs:
             lib/pico-sdk \
             lib/printf
 
-      - name: Definir versao e opcoes de compilacao
+      - name: Definir versao (arquivo + OLED) e opcoes de compilacao
         id: meta
         shell: bash
         run: |
-          RAW_VERSION="${{ github.event.inputs.version }}"
-          if [ -n "$RAW_VERSION" ]; then
-            VERSION="${RAW_VERSION#v}"
-          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            VERSION="${GITHUB_REF#refs/tags/v}"
-          elif [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            VERSION="${GITHUB_REF#refs/tags/}"
-          else
-            SHORT_SHA="$(git rev-parse --short HEAD)"
-            VERSION="custom-${SHORT_SHA}"
+          RAW_INPUT="${{ github.event.inputs.version }}"
+          TAG_NAME=""
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG_NAME="${GITHUB_REF#refs/tags/}"
           fi
 
-          # Sanitiza caracteres fora de [A-Za-z0-9._-]
-          VERSION="$(printf '%s' "$VERSION" | tr -c 'A-Za-z0-9._-' '-')"
-          VERSION="${VERSION%-}"
+          SOURCE_VER="${RAW_INPUT:-$TAG_NAME}"
+
+          if [ -n "$SOURCE_VER" ]; then
+            # Extrai a parte numerica apos 'v' (ex: tergo-sofle-v1.10 -> 1.10, v1.10 -> 1.10)
+            if [[ "$SOURCE_VER" =~ [vV]([0-9]+(\.[0-9]+)*) ]]; then
+              CLEAN_VER="${BASH_REMATCH[1]}"
+            else
+              CLEAN_VER="${SOURCE_VER#tergo-sofle-}"
+              CLEAN_VER="${CLEAN_VER#Tergo-Sofle-}"
+              CLEAN_VER="${CLEAN_VER#v}"
+              CLEAN_VER="${CLEAN_VER#V}"
+            fi
+
+            # Nome do arquivo sem ponto (ex: 1.10 -> 110 -> firmware_tergo_sofle_v110_*.uf2)
+            FILE_VERSION="$(printf '%s' "$CLEAN_VER" | tr -d '.' | tr -c 'A-Za-z0-9_-' '-')"
+            FILE_VERSION="${FILE_VERSION%-}"
+
+            # Texto exibido no OLED (maximo 5 caracteres na tela vertical, ex: v1.10)
+            OLED_VERSION="$(printf 'v%s' "$CLEAN_VER" | tr -cd 'A-Za-z0-9._-' | cut -c1-5)"
+            DISPLAY_VERSION="v${CLEAN_VER}"
+          else
+            SHORT_SHA="$(git rev-parse --short HEAD)"
+            FILE_VERSION="dev-${SHORT_SHA}"
+            OLED_VERSION="v-dev"
+            DISPLAY_VERSION="v-dev (${SHORT_SHA})"
+          fi
 
           LAYOUT="${{ github.event.inputs.layout }}"
           if [ -z "$LAYOUT" ]; then
             LAYOUT="both"
           fi
 
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "file_version=${FILE_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "oled_version=${OLED_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "display_version=${DISPLAY_VERSION}" >> "$GITHUB_OUTPUT"
           echo "layout=${LAYOUT}" >> "$GITHUB_OUTPUT"
-          echo "artifact_name=tergo-sofle-firmware-v${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=tergo-sofle-firmware-v${FILE_VERSION}" >> "$GITHUB_OUTPUT"
+
+          echo "Versao do arquivo: v${FILE_VERSION}"
+          echo "Versao no OLED:    ${OLED_VERSION}"
+          echo "Layout:            ${LAYOUT}"
 
       - name: Compilar firmware (.uf2)
         shell: bash
@@ -92,7 +117,8 @@ jobs:
           OUT_DIR="firmware_out"
           mkdir -p "${OUT_DIR}"
 
-          VERSION="${{ steps.meta.outputs.version }}"
+          FILE_VERSION="${{ steps.meta.outputs.file_version }}"
+          OLED_VERSION="${{ steps.meta.outputs.oled_version }}"
           LAYOUT="${{ steps.meta.outputs.layout }}"
           JOBS="$(nproc)"
           ORIGEM=".build/tergo_sofle_rev1_default_rp2040_ce.uf2"
@@ -102,9 +128,9 @@ jobs:
             local suffix="$2"
             shift 2
 
-            echo "=== Compilando firmware ${label} (jobs=${JOBS}) ===" | tee -a /tmp/build.log
-            qmk compile -kb tergo_sofle/rev1 -km default -j "${JOBS}" "$@" 2>&1 | tee -a /tmp/build.log
-            cp -f "${ORIGEM}" "${OUT_DIR}/firmware_tergo_sofle_v${VERSION}_${suffix}.uf2"
+            echo "=== Compilando firmware ${label} (arquivo=v${FILE_VERSION}, OLED=${OLED_VERSION}, jobs=${JOBS}) ===" | tee -a /tmp/build.log
+            qmk compile -kb tergo_sofle/rev1 -km default -j "${JOBS}" -e "TERGO_FW_VERSION=${OLED_VERSION}" "$@" 2>&1 | tee -a /tmp/build.log
+            cp -f "${ORIGEM}" "${OUT_DIR}/firmware_tergo_sofle_v${FILE_VERSION}_${suffix}.uf2"
           }
 
           : > /tmp/build.log
@@ -141,6 +167,8 @@ jobs:
           {
             echo "### Firmwares Tergo Sofle gerados"
             echo ""
+            echo "- **Versao exibida no OLED:** \`${{ steps.meta.outputs.oled_version }}\`"
+            echo ""
             echo "| Arquivo | Tamanho |"
             echo "| --- | --- |"
             for f in firmware_out/*.uf2; do
@@ -166,7 +194,12 @@ jobs:
   release:
     name: Anexar firmwares na GitHub Release
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: >-
+      startsWith(github.ref, 'refs/tags/') && (
+        startsWith(github.ref_name, 'tergo-sofle-v') ||
+        startsWith(github.ref_name, 'Tergo-Sofle-v') ||
+        startsWith(github.ref_name, 'v')
+      )
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -182,11 +215,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ github.ref_name }}
+          DISPLAY_VERSION: ${{ needs.build.outputs.display_version }}
         run: |
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             gh release upload "$TAG_NAME" release-files/*.uf2 --clobber
           else
             gh release create "$TAG_NAME" release-files/*.uf2 \
-              --title "Tergo Sofle Firmware ${TAG_NAME}" \
+              --draft \
+              --title "Tergo Sofle ${DISPLAY_VERSION}" \
               --generate-notes
           fi
