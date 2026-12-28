@@ -1,0 +1,159 @@
+name: Build Tergo Sofle Firmware
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versao para o nome do arquivo .uf2 (opcional, ex: 2.1.0)'
+        required: false
+        default: ''
+        type: string
+      layout:
+        description: 'Padrao de teclado para compilar'
+        required: false
+        default: 'both'
+        type: choice
+        options:
+          - both
+          - internacional
+          - abnt2
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compilar Tergo Sofle (RP2040)
+    runs-on: ubuntu-latest
+    # Imagem oficial do QMK CLI travada em versao compativel com esta base do Vial-QMK
+    container: ghcr.io/qmk/qmk_cli@sha256:16c4916e95b99bf88d27b15aec8db409ee17265d1710287fde248c6666508966
+
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      artifact_name: ${{ steps.meta.outputs.artifact_name }}
+
+    steps:
+      - name: Checkout repositorio
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: false
+
+      - name: Baixar apenas submodulos necessarios (RP2040 / ChibiOS)
+        run: |
+          git config --global --add safe.directory '*'
+          git submodule update --init --depth 1 \
+            lib/chibios \
+            lib/chibios-contrib \
+            lib/pico-sdk \
+            lib/printf
+
+      - name: Definir versao e opcoes de compilacao
+        id: meta
+        shell: bash
+        run: |
+          RAW_VERSION="${{ github.event.inputs.version }}"
+          if [ -n "$RAW_VERSION" ]; then
+            VERSION="${RAW_VERSION#v}"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/v}"
+          elif [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/}"
+          else
+            SHORT_SHA="$(git rev-parse --short HEAD)"
+            VERSION="custom-${SHORT_SHA}"
+          fi
+
+          # Sanitiza caracteres fora de [A-Za-z0-9._-]
+          VERSION="$(printf '%s' "$VERSION" | tr -c 'A-Za-z0-9._-' '-')"
+          VERSION="${VERSION%-}"
+
+          LAYOUT="${{ github.event.inputs.layout }}"
+          if [ -z "$LAYOUT" ]; then
+            LAYOUT="both"
+          fi
+
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "layout=${LAYOUT}" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=tergo-sofle-firmware-v${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Compilar firmware (.uf2)
+        shell: bash
+        run: |
+          ARGS=(-v "${{ steps.meta.outputs.version }}")
+          case "${{ steps.meta.outputs.layout }}" in
+            internacional)
+              ARGS+=(-i)
+              ;;
+            abnt2)
+              ARGS+=(-a)
+              ;;
+          esac
+
+          # Garante execucao mesmo se o arquivo vier com CRLF
+          tr -d '\r' < compile_tergo.sh > /tmp/compile_tergo.sh
+          chmod +x /tmp/compile_tergo.sh
+          bash /tmp/compile_tergo.sh "${ARGS[@]}"
+
+      - name: Resumo dos firmwares gerados
+        shell: bash
+        run: |
+          {
+            echo "### Firmwares Tergo Sofle gerados"
+            echo ""
+            echo "| Arquivo | Tamanho |"
+            echo "| --- | --- |"
+            for f in .build_tergo/*.uf2; do
+              [ -f "$f" ] || continue
+              size_kb=$(( ($(stat -c%s "$f") + 1023) / 1024 ))
+              echo "| \`$(basename "$f")\` | ${size_kb} KB |"
+            done
+            echo ""
+            echo "- **\`_internacional.uf2\`**: padrao ANSI / Internacional"
+            echo "- **\`_abnt2.uf2\`**: padrao brasileiro ABNT2"
+            echo ""
+            echo "Baixe o pacote completo em **Artifacts** logo abaixo nesta pagina."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publicar arquivos .uf2 (Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.artifact_name }}
+          path: .build_tergo/*.uf2
+          if-no-files-found: error
+          retention-days: 90
+
+  release:
+    name: Anexar firmwares na GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Baixar firmwares compilados
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build.outputs.artifact_name }}
+          path: release-files
+
+      - name: Publicar .uf2 na Release da tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" release-files/*.uf2 --clobber
+          else
+            gh release create "$TAG_NAME" release-files/*.uf2 \
+              --title "Tergo Sofle Firmware ${TAG_NAME}" \
+              --generate-notes
+          fi

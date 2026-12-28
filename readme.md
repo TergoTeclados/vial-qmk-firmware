@@ -10,17 +10,27 @@ Caso tenha chegado aqui por acidente, visite a [documentação oficial do Tergo 
 
 ## Sobre este repositório
 
-Este repositório é um fork do [Vial QMK Firmware](https://github.com/vial-kb/vial-qmk), que é um fork do [QMK Firmware](https://github.com/qmk/qmk_firmware)
+Este repositório é um fork do [Vial QMK Firmware](https://github.com/vial-kb/vial-qmk), que é um fork do [QMK Firmware](https://github.com/qmk/qmk_firmware).
 
-Este fork adiciona os teclados da Tergo Teclados como submódulos na pasta `keyboards/` e possui adaptações para funcionalidades presentes nesses teclados.
+As customizações do Tergo Sofle ficam principalmente em [keyboards/tergo_sofle](keyboards/tergo_sofle/), com alguns ajustes pontuais no núcleo do firmware para recursos específicos do teclado.
 
-A maioria das customizações são feitas dentro do submódulo que é o teclado, como é o caso do Tergo Sofle, que se encontra na pasta [keyboards/tergo_sofle](keyboards/tergo_sofle/). Entretando, algumas modificações também são feitas no código-fonte do firmware (este repositório).
+## Compilar na nuvem (GitHub Actions - sem instalar nada)
 
-## Configuração inicial
+Você pode compilar o firmware automaticamente na nuvem usando o próprio GitHub:
+
+1. Faça um **Fork** deste repositório para a sua conta no GitHub.
+2. Na aba **Actions** do seu fork, habilite os workflows (caso o GitHub peça confirmação).
+3. Edite os arquivos em `keyboards/tergo_sofle/` (pode ser direto pelo navegador ou pelo seu computador) e faça **commit/push**.
+4. O workflow **Build Tergo Sofle Firmware** compila automaticamente as versões **Internacional (ANSI)** e **ABNT2** em cerca de 1 a 2 minutos.
+5. Abra a execução concluída na aba **Actions** e baixe o pacote com os arquivos `.uf2` na seção **Artifacts**.
+
+*(Também é possível disparar o build manualmente pela aba **Actions** > **Build Tergo Sofle Firmware** > **Run workflow**, escolhendo versão e padrão de layout.)*
+
+## Configuração local (opcional)
 
 ### Otimizações do Git (Recomendado)
 
-Este repositório contém muitos submódulos e arquivos, o que pode tornar as operações Git lentas. Para melhorar a performance, execute um dos scripts de otimização após clonar o repositório:
+Por ser um fork completo do QMK, este repositório contém milhares de outros teclados e vários submódulos, o que pode deixar comandos como `git status`, `git commit`, `git fetch` e `git push` lentos. Após clonar, execute o script de otimização na raiz do repositório:
 
 **Windows (PowerShell):**
 ```powershell
@@ -32,7 +42,11 @@ Este repositório contém muitos submódulos e arquivos, o que pode tornar as op
 ./setup-git-optimizations.sh
 ```
 
-Estes scripts aplicam configurações locais do Git que aceleram operações como `git status`, `git add`, etc.
+Estes scripts configuram otimizações locais do Git (`fsmonitor`, cache de arquivos, ignorar varredura de submódulos e manutenção em segundo plano) e ativam o `sparse-checkout` para ocultar localmente os outros ~2.000 teclados em `keyboards/` (mantendo o núcleo do QMK e `keyboards/tergo_sofle`, sem alterar o histórico do Git).
+
+- Para consultar outro teclado temporariamente: `git sparse-checkout add keyboards/<nome>`
+- Para restaurar todos os teclados: `.\setup-git-optimizations.ps1 -RestoreAll` (ou `./setup-git-optimizations.sh --restore-all`)
+- Para aplicar apenas as otimizações do Git sem `sparse-checkout`: passe `-NoSparse` (ou `--no-sparse`)
 
 ## Como modificar código-fonte
 
