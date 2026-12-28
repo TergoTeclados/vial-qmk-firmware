@@ -35,7 +35,9 @@ enum custom_keycodes {
     KC_TEXT_TYPE,
     KC_TG_CAPS_WORD,
     KC_TG_LAYER_RGB,
-    KC_TG_OLED_ANIM
+    KC_TG_OLED_ANIM,
+    KC_TG_AUTO_MOUSE,
+    KC_TG_TOUCH_RGB
 };
 
 #ifdef ENCODER_MAP_ENABLE
@@ -50,6 +52,7 @@ const uint16_t PROGMEM encoder_map[][NUM_ENCODERS][NUM_DIRECTIONS] = {
     [ 5] = { ENCODER_CCW_CW(_______, _______),           ENCODER_CCW_CW(_______, _______) },
     [ 6] = { ENCODER_CCW_CW(_______, _______),           ENCODER_CCW_CW(_______, _______) },
     [ 7] = { ENCODER_CCW_CW(_______, _______),           ENCODER_CCW_CW(_______, _______) },
+    [ 8] = { ENCODER_CCW_CW(_______, _______),           ENCODER_CCW_CW(_______, _______) },
 };
 #endif
 
@@ -141,7 +144,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 
 [_ADJUST] = LAYOUT(
   _______, _______ , _______ , _______ , _______ , _______,                           _______,  _______  , _______,  _______ ,  _______ , _______,
-  RGB_SPI,  RGB_VAI,  RGB_SAI,   RGB_HUI,  RGB_MOD, RGB_TOG,                        KC_TG_LAYER_RGB, KC_TG_OLED_ANIM,   XXXXXXX, XXXXXXX, XXXXXXX, _______,
+  RGB_SPI,  RGB_VAI,  RGB_SAI,   RGB_HUI,  RGB_MOD, RGB_TOG,                        KC_TG_LAYER_RGB, KC_TG_OLED_ANIM, KC_TG_AUTO_MOUSE, KC_TG_TOUCH_RGB, XXXXXXX, _______,
   RGB_SPD, RGB_VAD,  RGB_SAD,  RGB_HUD,  RGB_RMOD, KC_TG_OLED,                       XXXXXXX,  XXXXXXX, XXXXXXX, XXXXXXX,  XXXXXXX, _______,
   _______, XXXXXXX, DF(_BASIC), DF(_ADEPT), DF(_CUSTOM), KC_TEXT_TYPE,  _______,       _______,  XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX,   NK_TOGG, _______,
                          _______, _______, _______, _______, _______,       _______, _______, _______, _______, _______
@@ -169,23 +172,52 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
   _______,  KC_LGUI,    KC_LALT,  KC_LCTL,  KC_LSFT,    XXXXXXX,                    KC_WH_D,    KC_MS_L,    KC_MS_D,    KC_MS_R,    XXXXXXX,  _______,
   _______,  LCTL(KC_Z),    LCTL(KC_X),     LCTL(KC_C),    LCTL(KC_V), XXXXXXX,      _______,     XXXXXXX,XXXXXXX,    XXXXXXX, XXXXXXX,  XXXXXXX, XXXXXXX,  _______,
                              _______ , _______, _______, _______, _______,              KC_BTN2, KC_BTN1, KC_BTN3, _______, _______
+),
+
+// Camada automatica do touchpad (Auto Mouse Layer): todas as letras ficam transparentes
+// para nao engolir digitacao, alterando apenas os polegares da mao oposta para cliques.
+#ifdef TERGO_TOUCHPAD_LEFT
+[_TOUCH] = LAYOUT(
+  _______,   _______,   _______,    _______,    _______,    _______,                _______,    _______,    _______,    _______,    _______,  _______,
+  _______,   _______,   _______,    _______,    _______,    _______,                _______,    _______,    _______,    _______,    _______,  _______,
+  _______,   _______,   _______,    _______,    _______,    _______,                _______,    _______,    _______,    _______,    _______,  _______,
+  _______,   _______,   _______,    _______,    _______,    _______,  _______,      _______,    _______,    _______,    _______,    _______,  _______,  _______,
+                             _______, _______, _______, _______, _______,               KC_BTN2, KC_BTN1, KC_BTN3, _______, _______
 )
+#else
+[_TOUCH] = LAYOUT(
+  _______,   _______,   _______,    _______,    _______,    _______,                _______,    _______,    _______,    _______,    _______,  _______,
+  _______,   _______,   _______,    _______,    _______,    _______,                _______,    _______,    _______,    _______,    _______,  _______,
+  _______,   _______,   _______,    _______,    _______,    _______,                _______,    _______,    _______,    _______,    _______,  _______,
+  _______,   _______,   _______,    _______,    _______,    _______,  _______,      _______,    _______,    _______,    _______,    _______,  _______,  _______,
+                             _______, _______, KC_BTN3, KC_BTN1, KC_BTN2,               _______, _______, _______, _______, _______
+)
+#endif
 };
 
 // Preferencias persistentes do usuario na EEPROM (compativel com o magic 0xA6 existente).
-// Bit 0: cor por camada do RGB (padrao: ligado).
-// Bit 1: animacao Tergo no OLED em vez de status (padrao: desligado).
-#define USER_CFG_MAGIC         0xA6
-#define USER_CFG_MAGIC_SHIFT   8
-#define USER_CFG_LAYER_RGB_BIT (1u << 0)
-#define USER_CFG_OLED_ANIM_BIT (1u << 1)
+// Bit 0: cor por camada do RGB (1 = ligado, padrao: ligado).
+// Bit 1: animacao Tergo no OLED em vez de status (1 = animacao, padrao: desligado).
+// Bit 2: Auto Mouse do touchpad desativado (0 = ligado, padrao: ligado; invertido para compatibilidade com EEPROM 0xA6).
+// Bit 3: cor RGB na camada Touch desativada (0 = ligado, padrao: ligado; invertido para compatibilidade com EEPROM 0xA6).
+#define USER_CFG_MAGIC             0xA6
+#define USER_CFG_MAGIC_SHIFT       8
+#define USER_CFG_LAYER_RGB_BIT     (1u << 0)
+#define USER_CFG_OLED_ANIM_BIT     (1u << 1)
+#define USER_CFG_AUTO_MOUSE_OFF    (1u << 2)
+#define USER_CFG_TOUCH_RGB_OFF     (1u << 3)
 
 #ifdef RGB_MATRIX_ENABLE
-static bool layer_rgb_enabled = true;
+static bool layer_rgb_enabled       = true;
+static bool touch_layer_rgb_enabled = true;
 #endif
 
 #ifdef OLED_ENABLE
 bool oled_prefer_logo = false;
+#endif
+
+#ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
+static bool auto_mouse_enabled = true;
 #endif
 
 static uint32_t user_config_pack(void) {
@@ -194,10 +226,18 @@ static uint32_t user_config_pack(void) {
     if (layer_rgb_enabled) {
         raw |= USER_CFG_LAYER_RGB_BIT;
     }
+    if (!touch_layer_rgb_enabled) {
+        raw |= USER_CFG_TOUCH_RGB_OFF;
+    }
 #endif
 #ifdef OLED_ENABLE
     if (oled_prefer_logo) {
         raw |= USER_CFG_OLED_ANIM_BIT;
+    }
+#endif
+#ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
+    if (!auto_mouse_enabled) {
+        raw |= USER_CFG_AUTO_MOUSE_OFF;
     }
 #endif
     return raw;
@@ -209,10 +249,14 @@ static void user_config_save(void) {
 
 static void user_config_load(void) {
 #ifdef RGB_MATRIX_ENABLE
-    layer_rgb_enabled = true;
+    layer_rgb_enabled       = true;
+    touch_layer_rgb_enabled = true;
 #endif
 #ifdef OLED_ENABLE
     oled_prefer_logo = false;
+#endif
+#ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
+    auto_mouse_enabled = true;
 #endif
 
     if (!is_keyboard_master()) {
@@ -227,19 +271,27 @@ static void user_config_load(void) {
     }
 
 #ifdef RGB_MATRIX_ENABLE
-    layer_rgb_enabled = (raw & USER_CFG_LAYER_RGB_BIT) != 0;
+    layer_rgb_enabled       = (raw & USER_CFG_LAYER_RGB_BIT) != 0;
+    touch_layer_rgb_enabled = (raw & USER_CFG_TOUCH_RGB_OFF) == 0;
 #endif
 #ifdef OLED_ENABLE
     oled_prefer_logo = (raw & USER_CFG_OLED_ANIM_BIT) != 0;
+#endif
+#ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
+    auto_mouse_enabled = (raw & USER_CFG_AUTO_MOUSE_OFF) == 0;
 #endif
 }
 
 void eeconfig_init_user(void) {
 #ifdef RGB_MATRIX_ENABLE
-    layer_rgb_enabled = true;
+    layer_rgb_enabled       = true;
+    touch_layer_rgb_enabled = true;
 #endif
 #ifdef OLED_ENABLE
     oled_prefer_logo = false;
+#endif
+#ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
+    auto_mouse_enabled = true;
 #endif
     user_config_save();
 }
@@ -260,7 +312,7 @@ static const HSV layer_rgb_palette[] = {
     {195, 255, 0},   // L5 roxo
     {85, 255, 0},    // L6 verde
     {24, 255, 0},    // L7 laranja (mouse)
-    {106, 255, 0},   // L8 menta
+    {106, 255, 0},   // L8 menta (touchpad / auto-mouse)
     {149, 255, 0},   // L9 ceu
     {213, 255, 0},   // L10 magenta
     {235, 255, 0},   // L11 rosa
@@ -281,11 +333,18 @@ static void layer_rgb_slave_handler(uint8_t in_buflen, const void *in_data, uint
     }
 
     const uint8_t *payload = in_data;
-    layer_rgb_enabled = payload[0] != 0;
+    layer_rgb_enabled       = (payload[0] & (1u << 0)) != 0;
+    touch_layer_rgb_enabled = (payload[0] & (1u << 1)) != 0;
 }
 
 static void layer_rgb_send_state(void) {
-    uint8_t payload = layer_rgb_enabled ? 1 : 0;
+    uint8_t payload = 0;
+    if (layer_rgb_enabled) {
+        payload |= (1u << 0);
+    }
+    if (touch_layer_rgb_enabled) {
+        payload |= (1u << 1);
+    }
     transaction_rpc_send(SYNC_LAYER_RGB, sizeof(payload), &payload);
 }
 
@@ -316,6 +375,9 @@ bool rgb_matrix_indicators_user(void) {
     uint8_t layer = get_highest_layer(layer_state | default_layer_state);
     uint8_t base = get_highest_layer(default_layer_state);
     if (layer == base || layer >= ARRAY_SIZE(layer_rgb_palette)) {
+        return true;
+    }
+    if (layer == _TOUCH && !touch_layer_rgb_enabled) {
         return true;
     }
 
@@ -351,6 +413,10 @@ void oled_timer_reset(void) {
 void keyboard_post_init_user(void) {
     user_config_load();
 
+#ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
+    set_auto_mouse_enable(auto_mouse_enabled);
+#endif
+
 #ifdef RGB_MATRIX_ENABLE
     layer_rgb_post_init();
 #endif
@@ -359,6 +425,49 @@ void keyboard_post_init_user(void) {
     oled_post_init_user();
 #endif
 }
+
+#ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
+// Exige deslocamento minimo acumulado para ativar a camada _TOUCH (evita disparo por micro-ruido
+// ou toque rapido sem arrastar). Com a camada ja ativa, qualquer movimento ou scroll mantem ativa.
+bool auto_mouse_activation(report_mouse_t mouse_report) {
+    static uint16_t accum_motion = 0;
+    static uint32_t last_motion  = 0;
+
+    int16_t dx = mouse_report.x < 0 ? -mouse_report.x : mouse_report.x;
+    int16_t dy = mouse_report.y < 0 ? -mouse_report.y : mouse_report.y;
+    bool    has_scroll = (mouse_report.h != 0 || mouse_report.v != 0);
+
+    if (layer_state_is(AUTO_MOUSE_TARGET_LAYER)) {
+        accum_motion = 0;
+        return dx > 0 || dy > 0 || has_scroll || mouse_report.buttons != 0;
+    }
+
+    if (has_scroll) {
+        accum_motion = 0;
+        return true;
+    }
+
+    if (dx == 0 && dy == 0) {
+        if (accum_motion > 0 && timer_elapsed32(last_motion) > TERGO_AUTO_MOUSE_ACCUM_TIMEOUT_MS) {
+            accum_motion = 0;
+        }
+        return false;
+    }
+
+    if (timer_elapsed32(last_motion) > TERGO_AUTO_MOUSE_ACCUM_TIMEOUT_MS) {
+        accum_motion = 0;
+    }
+    last_motion = timer_read32();
+
+    uint16_t delta = (uint16_t)(dx + dy);
+    if (accum_motion + delta >= TERGO_AUTO_MOUSE_THRESHOLD) {
+        accum_motion = 0;
+        return true;
+    }
+    accum_motion += delta;
+    return false;
+}
+#endif
 
 #ifdef POINTING_DEVICE_ENABLE
 #    if defined(SPLIT_POINTING_ENABLE) && defined(POINTING_DEVICE_COMBINED)
@@ -448,6 +557,27 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             layer_rgb_enabled = !layer_rgb_enabled;
             user_config_save();
             layer_rgb_send_state();
+        }
+        return false;
+
+    case KC_TG_TOUCH_RGB:
+        if (record->event.pressed) {
+            touch_layer_rgb_enabled = !touch_layer_rgb_enabled;
+            user_config_save();
+            layer_rgb_send_state();
+        }
+        return false;
+#endif
+
+#ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
+    case KC_TG_AUTO_MOUSE:
+        if (record->event.pressed) {
+            auto_mouse_enabled = !auto_mouse_enabled;
+            if (!auto_mouse_enabled) {
+                auto_mouse_layer_off();
+            }
+            set_auto_mouse_enable(auto_mouse_enabled);
+            user_config_save();
         }
         return false;
 #endif

@@ -224,9 +224,14 @@ for more options. */
     #define AZOTEQ_IQS5XX_TAP_DISTANCE 50
     #define AZOTEQ_IQS5XX_HOLD_TIME 200
 
-    // Opcional para testes futuros: ativa automaticamente a camada _MOUSE ao mover o trackpad.
-    // #define POINTING_DEVICE_AUTO_MOUSE_ENABLE
-    // #define AUTO_MOUSE_DEFAULT_LAYER 7
-    // #define AUTO_MOUSE_TIME 650
+    // Auto Mouse Layer: ativa a camada _TOUCH (camada 8) ao mover o trackpad,
+    // transformando os polegares da mao oposta em botoes de mouse.
+    #define POINTING_DEVICE_AUTO_MOUSE_ENABLE
+    #define AUTO_MOUSE_DEFAULT_LAYER 8
+    #define AUTO_MOUSE_TIME 700
+    #define AUTO_MOUSE_DELAY 200
+    #define AUTO_MOUSE_DEBOUNCE 25
+    #define TERGO_AUTO_MOUSE_THRESHOLD 10
+    #define TERGO_AUTO_MOUSE_ACCUM_TIMEOUT_MS 250
 #endif
 #endif

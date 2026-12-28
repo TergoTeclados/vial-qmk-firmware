@@ -189,6 +189,9 @@ static void write_layer_label(uint8_t layer, bool with_newline) {
         case _MOUSE:
             label = PSTR("Mouse");
             break;
+        case _TOUCH:
+            label = PSTR("Touch");
+            break;
         default:
             print_layer_number(layer, with_newline);
             return;

@@ -23,6 +23,14 @@
         {"name": "Tg OLED Anim",
          "title": "Toggles Tergo animation instead of status on OLED",
          "shortName": "OledAnim"
+        },
+        {"name": "Tg Auto Mouse",
+         "title": "Toggles automatic Touchpad mouse layer on thumb keys",
+         "shortName": "AutoMouse"
+        },
+        {"name": "Tg Touch RGB",
+         "title": "Toggles underglow color on Touchpad mouse layer",
+         "shortName": "TouchRGB"
         }
     ],
     "matrix": { "rows": 10, "cols": 6 },

@@ -24,5 +24,6 @@ enum sofle_layers {
     _ADJUST,
     _MEDIA,
     _NUMPAD,
-    _MOUSE
+    _MOUSE,
+    _TOUCH
 };
