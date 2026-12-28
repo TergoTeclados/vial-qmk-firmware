@@ -89,7 +89,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p .build_tergo
+          OUT_DIR="firmware_out"
+          mkdir -p "${OUT_DIR}"
 
           VERSION="${{ steps.meta.outputs.version }}"
           LAYOUT="${{ steps.meta.outputs.layout }}"
@@ -103,7 +104,7 @@ jobs:
 
             echo "=== Compilando firmware ${label} (jobs=${JOBS}) ===" | tee -a /tmp/build.log
             qmk compile -kb tergo_sofle/rev1 -km default -j "${JOBS}" "$@" 2>&1 | tee -a /tmp/build.log
-            cp -f "${ORIGEM}" ".build_tergo/firmware_tergo_sofle_v${VERSION}_${suffix}.uf2"
+            cp -f "${ORIGEM}" "${OUT_DIR}/firmware_tergo_sofle_v${VERSION}_${suffix}.uf2"
           }
 
           : > /tmp/build.log
@@ -115,6 +116,8 @@ jobs:
           if [ "$LAYOUT" = "both" ] || [ "$LAYOUT" = "abnt2" ]; then
             build_variant "ABNT2" "abnt2" -e USE_LAYOUT_ABNT2=yes
           fi
+
+          ls -lh "${OUT_DIR}"
 
       - name: Registrar log de erro no resumo
         if: failure()
@@ -140,7 +143,7 @@ jobs:
             echo ""
             echo "| Arquivo | Tamanho |"
             echo "| --- | --- |"
-            for f in .build_tergo/*.uf2; do
+            for f in firmware_out/*.uf2; do
               [ -f "$f" ] || continue
               size_kb=$(( ($(stat -c%s "$f") + 1023) / 1024 ))
               echo "| \`$(basename "$f")\` | ${size_kb} KB |"
@@ -156,7 +159,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.meta.outputs.artifact_name }}
-          path: .build_tergo/*.uf2
+          path: firmware_out/*.uf2
           if-no-files-found: error
           retention-days: 90
 
